@@ -3,7 +3,7 @@
     <div class="brand"><ProductImage :image="settings.storeLogo" /><div><b>{{ settings.storeName }}</b><span>Manage System</span></div></div>
     <nav>
       <RouterLink v-if="auth.user?.role==='admin'" to="/">Tổng quan</RouterLink>
-      <RouterLink to="/pos">Bán hàng POS</RouterLink>
+      <RouterLink to="/pos">Bán hàng</RouterLink>
       <RouterLink to="/categories">Danh mục</RouterLink>
       <RouterLink v-if="auth.user?.role==='admin'" to="/products">Quản lý món</RouterLink>
       <RouterLink to="/orders">Hóa đơn</RouterLink>

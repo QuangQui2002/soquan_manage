@@ -4,7 +4,7 @@
       <section class="pos-main">
         <div class="page-head">
           <div>
-            <h1>Bán hàng POS</h1>
+            <h1>Bán hàng</h1>
             <p>Chọn món, áp dụng khuyến mãi và thanh toán.</p>
           </div>
           <input class="search" v-model="search" placeholder="Tìm kiếm món..." />
