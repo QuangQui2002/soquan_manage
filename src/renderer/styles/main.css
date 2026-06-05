@@ -41,3 +41,13 @@
 
 
 .settings-layout{grid-auto-rows:auto}.settings-card.compact{height:auto;min-height:0;grid-template-rows:none;gap:10px;padding:18px}.settings-card.compact h2{font-size:20px;margin-bottom:2px}.settings-card.compact label{gap:6px}.settings-card.compact input,.settings-card.compact select{padding:10px 12px;border-radius:12px}.settings-card.compact .settings-note{align-self:auto;padding:10px 12px;font-size:13px}.settings-card.compact .settings-actions{align-self:auto}.settings-card.compact .settings-actions button{min-height:40px;padding:9px 12px}.settings-card.compact .print-toggle{margin:0}.settings-card.compact>button{min-height:40px;padding:9px 12px}.settings-card.span-two{padding:20px}.settings-card.span-two .media-card{min-height:108px}.settings-card.span-two .media-card .product-image.large{width:82px;height:82px}.settings-card.span-two .media-card.cover .product-image.large{width:100px}.settings-card.span-two .media-card{grid-template-columns:82px 1fr}.settings-card.span-two .media-card.cover{grid-template-columns:100px 1fr}
+
+.modal-backdrop{z-index:9999;pointer-events:auto}.modal{position:relative;z-index:1;pointer-events:auto;overscroll-behavior:contain}.modal input,.modal select,.modal textarea,.modal button{pointer-events:auto}.modal-close{min-width:42px;height:42px;padding:0;border-radius:14px;font-size:22px;line-height:1}
+
+*{scrollbar-width:thin;scrollbar-color:rgba(0,110,47,.38) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(0,110,47,.28);border:2px solid transparent;border-radius:999px;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(0,110,47,.48);border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-corner{background:transparent}
+.content::-webkit-scrollbar,.cart-scroll::-webkit-scrollbar,.modal::-webkit-scrollbar{width:7px;height:7px}
