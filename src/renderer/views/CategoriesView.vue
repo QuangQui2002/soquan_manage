@@ -3,22 +3,22 @@
     <div class="page-head">
       <div>
         <h1>Quản lý danh mục</h1>
-        <p>Thêm, sửa, đóng/mở nhóm món.</p>
+        <p>{{ isAdmin ? 'Thêm, sửa, đóng/mở nhóm món.' : 'Danh sách nhóm món của cửa hàng.' }}</p>
       </div>
-      <button class="primary" @click="openForm()">Thêm danh mục</button>
+      <button v-if="isAdmin" class="primary" @click="openForm()">Thêm danh mục</button>
     </div>
 
     <section class="panel">
       <table>
         <thead>
-          <tr><th>Tên</th><th>Mô tả</th><th>Trạng thái</th><th></th></tr>
+          <tr><th>Tên</th><th>Mô tả</th><th>Trạng thái</th><th v-if="isAdmin"></th></tr>
         </thead>
         <tbody>
           <tr v-for="category in categories" :key="category.id">
             <td><b>{{ category.name }}</b></td>
             <td>{{ category.description }}</td>
             <td><span class="pill" :class="category.status">{{ category.status === 'active' ? 'Đang bán' : 'Đã đóng' }}</span></td>
-            <td>
+            <td v-if="isAdmin">
               <button @click="openForm(category)">Sửa</button>
               <button v-if="category.status === 'active'" class="danger" @click="remove(category.id)">Đóng</button>
               <button v-else @click="activate(category.id)">Mở lại</button>
@@ -48,16 +48,19 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppLayout from '../components/AppLayout.vue'
 import Modal from '../components/Modal.vue'
+import { useAuthStore } from '../stores/auth'
 import type { Category } from '../../types/api'
 
+const auth = useAuthStore()
+const isAdmin = computed(() => auth.user?.role === 'admin')
 const categories = ref<Category[]>([])
 const show = ref(false)
 const saving = ref(false)
 const editing = ref<number | null>(null)
-const form = ref({ name: '', description: '', status: 'active' })
+const form = ref<{ name: string; description: string; status: Category['status'] }>({ name: '', description: '', status: 'active' })
 const error = ref('')
 const message = ref('')
 

@@ -3,11 +3,19 @@ import { extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import isDev from 'electron-is-dev'
-import { closeDatabase, getDatabasePath, getDb, initDatabase } from '../database/index.js'
-import { authService, categoryService, dashboardService, orderService, productService, reportService, settingsService, userService } from '../services/index.js'
+import { backupDatabase, imageExtensions, initDatabase, restoreDatabase } from '../database/index.js'
+import { authService, categoryService, dashboardService, openOrderService, orderService, productService, promotionService, reportService, settingsService, userService } from '../services/index.js'
+import { formatDateTime } from '../shared/format.js'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 let mainWindow: BrowserWindow | null = null
+
+// Để ô chọn ngày hiện theo kiểu ngày/tháng/năm.
+app.commandLine.appendSwitch('lang', 'vi')
+
+// Phiên đăng nhập do main process giữ, renderer không tự khai được mình là ai.
+type Access = 'public' | 'staff' | 'admin'
+let session: { userId: number; mustChangePassword: boolean } | null = null
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -17,14 +25,46 @@ function createWindow() {
     minHeight: 760,
     backgroundColor: '#f3fcef',
     title: 'Sổ Quán',
-    webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, devTools: isDev }
   })
   if (isDev) mainWindow.loadURL('http://127.0.0.1:5173')
   else mainWindow.loadFile(join(__dirname, '../../dist/index.html'))
 }
 
-function handle(channel: string, fn: (...args: any[]) => any) {
-  ipcMain.handle(channel, async (_event, ...args) => fn(...args))
+function currentUser() {
+  const user = session && authService.findActive(session.userId)
+  return user ? { ...user, must_change_password: session!.mustChangePassword } : null
+}
+
+function requireAccess(access: Access) {
+  if (access === 'public') return
+  const user = currentUser()
+  if (!user) throw new Error('Phiên đăng nhập đã hết hoặc tài khoản đã bị khóa, vui lòng đăng nhập lại')
+  if (user.must_change_password) throw new Error('Vui lòng đổi mật khẩu mặc định trước khi sử dụng')
+  if (access === 'admin' && user.role !== 'admin') throw new Error('Chỉ admin mới được thực hiện thao tác này')
+}
+
+function handle(channel: string, access: Access, fn: (...args: any[]) => any) {
+  ipcMain.handle(channel, async (_event, ...args) => {
+    requireAccess(access)
+    return fn(...args)
+  })
+}
+
+function changeDefaultPassword(password: string) {
+  if (!currentUser()?.must_change_password) throw new Error('Tài khoản này không cần đổi mật khẩu mặc định')
+  authService.replaceDefaultPassword(session!.userId, password)
+  session!.mustChangePassword = false
+  return currentUser()
+}
+
+function readSettings() {
+  const settings = settingsService.get()
+  const user = currentUser()
+  if (user && !user.must_change_password) return settings
+  // Màn đăng nhập chỉ cần thông tin nhận diện cửa hàng, không cần Wi-Fi hay tài khoản ngân hàng.
+  const publicKeys = ['store_name', 'store_logo', 'store_cover', 'setup_completed', 'theme_color']
+  return Object.fromEntries(publicKeys.map(key => [key, settings[key] ?? '']))
 }
 
 function reloadMainWindow() {
@@ -78,6 +118,7 @@ function imageMimeType(filePath: string) {
 function resolveProductImage(image?: string) {
   if (!image || !image.startsWith('file://')) return image ?? ''
   const filePath = fileURLToPath(image)
+  if (!imageExtensions.includes(extname(filePath).toLowerCase())) return ''
   const buffer = readFileSync(filePath)
   return `data:${imageMimeType(filePath)};base64,${buffer.toString('base64')}`
 }
@@ -128,6 +169,7 @@ function receiptHtml(payload: any) {
     .head h1 { margin: 0 0 4px; font-size: 20px; }
     .head p { margin: 2px 0; color: #444; }
     .head .address { font-size: 10px; line-height: 1.25; color: #666; font-weight: 600; }
+    .head .cancelled { margin-top: 6px; padding: 4px; border: 2px solid #111; color: #111; font-size: 16px; font-weight: 800; }
     .meta, .total-box { padding: 10px 0; border-bottom: 1px dashed #999; display: grid; gap: 5px; }
     .line { display: flex; justify-content: space-between; gap: 10px; }
     table { width: 100%; border-collapse: collapse; margin: 8px 0; }
@@ -150,10 +192,11 @@ function receiptHtml(payload: any) {
       <h1>${escapeHtml(storeName)}</h1>
       ${storeAddress ? `<p class="address">${escapeHtml(storeAddress)}</p>` : ''}
       <p>H\u00d3A \u0110\u01a0N B\u00c1N H\u00c0NG</p>
+      ${order.status === 'cancelled' ? '<p class="cancelled">ĐÃ HỦY</p>' : ''}
     </section>
     <section class="meta">
       <div class="line"><span>M\u00e3 h\u00f3a \u0111\u01a1n</span><b>${escapeHtml(order.code)}</b></div>
-      <div class="line"><span>Th\u1eddi gian</span><span>${escapeHtml(order.created_at)}</span></div>
+      <div class="line"><span>Th\u1eddi gian</span><span>${escapeHtml(formatDateTime(order.created_at))}</span></div>
       <div class="line"><span>Nh\u00e2n vi\u00ean</span><span>${escapeHtml(order.user_name)}</span></div>
       <div class="line"><span>Thanh to\u00e1n</span><span>${escapeHtml(methodLabel(order.payment_method))}</span></div>
     </section>
@@ -163,9 +206,10 @@ function receiptHtml(payload: any) {
     </table>
     <section class="total-box">
       <div class="line"><span>T\u1ea1m t\u00ednh</span><span>${money(order.subtotal)}</span></div>
-      <div class="line"><span>Khuy\u1ebfn m\u00e3i ${Number(order.discount_percent) || 0}%</span><span>${money(order.discount_amount)}</span></div>
+      <div class="line"><span>Khuy\u1ebfn m\u00e3i ${Number(order.discount_percent) || 0}%${order.promotion_name ? `<small>${escapeHtml(order.promotion_name)}</small>` : ''}</span><span>${money(order.discount_amount)}</span></div>
       <div class="line"><span>VAT ${Number(order.vat_percent) || 0}%</span><span>${money(order.vat_amount)}</span></div>
       <div class="line grand"><span>T\u1ed5ng c\u1ed9ng</span><span>${money(order.total)}</span></div>
+      ${order.cash_received ? `<div class="line"><span>Khách đưa</span><span>${money(order.cash_received)}</span></div><div class="line"><span>Tiền thối</span><span>${money(order.cash_received - order.total)}</span></div>` : ''}
     </section>
     ${wifiName || wifiPassword ? `<div class="wifi"><b>Wi-Fi</b><span>${escapeHtml(wifiName)}</span>${wifiPassword ? `<span>M\u1eadt kh\u1ea9u: ${escapeHtml(wifiPassword)}</span>` : ''}${wifiQr ? `<img src="${escapeHtml(wifiQr)}" alt="Wi-Fi QR" />` : ''}</div>` : ''}
     <div class="thanks">C\u1ea3m \u01a1n qu\u00fd kh\u00e1ch!</div>
@@ -179,19 +223,19 @@ async function listPrinters() {
   return mainWindow.webContents.getPrintersAsync()
 }
 
-async function backupDatabase() {
+async function chooseAndBackup() {
   if (!mainWindow) return null
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Backup database',
-    defaultPath: `so-quan-backup-${new Date().toISOString().slice(0, 10)}.sqlite`,
+    defaultPath: `so-quan-backup-${new Date().toLocaleDateString('sv-SE')}.sqlite`,
     filters: [{ name: 'SQLite Database', extensions: ['sqlite', 'db'] }]
   })
   if (result.canceled || !result.filePath) return { ok: false, canceled: true }
-  await (getDb() as any).backup(result.filePath)
+  await backupDatabase(result.filePath)
   return { ok: true, path: result.filePath }
 }
 
-async function restoreDatabase() {
+async function chooseAndRestore() {
   if (!mainWindow) return null
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Restore database',
@@ -199,10 +243,14 @@ async function restoreDatabase() {
     filters: [{ name: 'SQLite Database', extensions: ['sqlite', 'db'] }]
   })
   if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true }
-  const target = getDatabasePath()
-  closeDatabase()
-  copyFileSync(result.filePaths[0], target)
-  initDatabase()
+  const previousPath = await restoreDatabase(result.filePaths[0])
+  session = null
+  await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'Khôi phục dữ liệu',
+    message: 'Đã khôi phục dữ liệu. Vui lòng đăng nhập lại.',
+    detail: `Dữ liệu trước khi khôi phục được lưu tại:\n${previousPath}`
+  })
   reloadMainWindow()
   return { ok: true }
 }
@@ -224,43 +272,71 @@ async function printReceipt(payload: any) {
   }
 }
 
+function registerHandlers() {
+  handle('auth:login', 'public', (username: string, password: string) => {
+    session = null
+    const user = authService.login(username, password)
+    session = { userId: user.id, mustChangePassword: user.must_change_password }
+    return user
+  })
+  handle('auth:logout', 'public', () => { session = null })
+  handle('auth:current', 'public', currentUser)
+  handle('auth:changePassword', 'public', changeDefaultPassword)
+  handle('settings:get', 'public', readSettings)
+  handle('images:resolveProduct', 'public', resolveProductImage)
+
+  handle('categories:list', 'staff', categoryService.list)
+  handle('products:list', 'staff', productService.list)
+  handle('promotions:list', 'staff', promotionService.list)
+  handle('openOrders:list', 'staff', openOrderService.list)
+  handle('openOrders:create', 'staff', openOrderService.create)
+  handle('openOrders:save', 'staff', openOrderService.save)
+  handle('openOrders:remove', 'staff', openOrderService.remove)
+  handle('orders:create', 'staff', (payload: any) => orderService.create(session!.userId, payload))
+  handle('orders:list', 'staff', orderService.list)
+  handle('orders:detail', 'staff', orderService.detail)
+  handle('print:receipt', 'staff', printReceipt)
+
+  handle('orders:cancel', 'admin', (id: number, reason: string) => orderService.cancel(session!.userId, id, reason))
+  handle('users:list', 'admin', userService.list)
+  handle('users:create', 'admin', userService.create)
+  handle('users:update', 'admin', userService.update)
+  handle('users:remove', 'admin', userService.remove)
+  handle('users:activate', 'admin', userService.activate)
+  handle('users:resetPassword', 'admin', userService.resetPassword)
+  handle('settings:update', 'admin', settingsService.update)
+  handle('printers:list', 'admin', listPrinters)
+  handle('backup:create', 'admin', chooseAndBackup)
+  handle('backup:restore', 'admin', chooseAndRestore)
+  handle('categories:create', 'admin', categoryService.create)
+  handle('categories:update', 'admin', categoryService.update)
+  handle('categories:remove', 'admin', categoryService.remove)
+  handle('categories:activate', 'admin', categoryService.activate)
+  handle('products:create', 'admin', productService.create)
+  handle('products:update', 'admin', productService.update)
+  handle('products:remove', 'admin', productService.remove)
+  handle('products:activate', 'admin', productService.activate)
+  handle('promotions:create', 'admin', promotionService.create)
+  handle('promotions:update', 'admin', promotionService.update)
+  handle('promotions:remove', 'admin', promotionService.remove)
+  handle('promotions:activate', 'admin', promotionService.activate)
+  handle('images:selectProduct', 'admin', selectProductImage)
+  handle('images:selectLogo', 'admin', selectStoreLogo)
+  handle('dashboard:summary', 'admin', dashboardService.summary)
+  handle('reports:summary', 'admin', reportService.summary)
+}
+
 app.whenReady().then(() => {
-  initDatabase()
-  handle('auth:login', authService.login)
-  handle('users:list', userService.list)
-  handle('users:create', userService.create)
-  handle('users:update', userService.update)
-  handle('users:remove', userService.remove)
-  handle('users:activate', userService.activate)
-  handle('users:resetPassword', userService.resetPassword)
-  handle('settings:get', settingsService.get)
-  handle('settings:update', settingsService.update)
-  handle('printers:list', listPrinters)
-  handle('backup:create', backupDatabase)
-  handle('backup:restore', restoreDatabase)
-  handle('categories:list', categoryService.list)
-  handle('categories:create', categoryService.create)
-  handle('categories:update', categoryService.update)
-  handle('categories:remove', categoryService.remove)
-  handle('categories:activate', categoryService.activate)
-  handle('products:list', productService.list)
-  handle('products:create', productService.create)
-  handle('products:update', productService.update)
-  handle('products:remove', productService.remove)
-  handle('products:activate', productService.activate)
-  handle('images:selectProduct', selectProductImage)
-  handle('images:selectLogo', selectStoreLogo)
-  handle('images:resolveProduct', resolveProductImage)
-  handle('orders:create', orderService.create)
-  handle('orders:list', orderService.list)
-  handle('orders:detail', orderService.detail)
-  handle('dashboard:summary', dashboardService.summary)
-  handle('reports:summary', reportService.summary)
-  handle('print:receipt', printReceipt)
+  try {
+    initDatabase()
+  } catch (error: any) {
+    dialog.showErrorBox('Sổ Quán không mở được dữ liệu', `${error.message}\n\nThư mục dữ liệu: ${join(app.getPath('userData'), 'data')}`)
+    app.quit()
+    return
+  }
+  registerHandlers()
   createWindow()
 })
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
-
-

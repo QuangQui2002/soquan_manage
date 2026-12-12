@@ -9,6 +9,6 @@ import QRCode from 'qrcode'
 const props = defineProps<{ value: string }>()
 const src = ref('')
 watch(() => props.value, async value => {
-  src.value = value ? await QRCode.toDataURL(value, { width: 180, margin: 1, errorCorrectionLevel: 'M' }) : ''
+  src.value = value ? await QRCode.toDataURL(value, { width: 440, margin: 2, errorCorrectionLevel: 'M' }) : ''
 }, { immediate: true })
 </script>

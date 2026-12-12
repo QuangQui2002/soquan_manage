@@ -11,14 +11,19 @@
 - Đăng nhập bằng tài khoản local, mật khẩu hash bằng `bcrypt`.
 - Phân quyền `admin` và `staff`.
 - Thiết lập cửa hàng lần đầu: tên cửa hàng, địa chỉ, logo, ảnh nền đăng nhập.
-- POS bán hàng: tìm kiếm món, lọc danh mục, giỏ hàng, ghi chú từng món, VAT, khuyến mãi, nhiều phương thức thanh toán.
-- QR thanh toán cho chuyển khoản/ví điện tử theo cấu hình local.
+- POS bán hàng: tìm kiếm món, lọc danh mục, giỏ hàng, ghi chú từng món, VAT, chọn khuyến mãi, nhiều phương thức thanh toán.
+- QR thanh toán chuẩn VietQR cho chuyển khoản ngân hàng và MoMo, mỗi hóa đơn có nội dung chuyển khoản riêng để đối soát.
+- Mở nhiều đơn cùng lúc, đặt tên từng đơn (Bàn 3, Anh Nam...). Đơn đang mở được lưu ngay nên chuyển màn hình, tắt app hay mất điện đều còn.
+- Tính tiền thối khi khách trả tiền mặt.
 - In hóa đơn, xem trước mẫu hóa đơn và in lại hóa đơn cũ.
+- Hủy hóa đơn kèm lý do: đơn vẫn nằm trong lịch sử nhưng không tính vào doanh thu.
 - Quản lý danh mục theo cơ chế đóng/mở, không xóa cứng dữ liệu đã phát sinh.
 - Quản lý món, hình ảnh local, trạng thái còn bán/ngừng bán.
+- Quản lý khuyến mãi: admin đặt tên và phần trăm giảm, nhân viên chỉ chọn trong danh sách khi bán hàng.
+- Màu chủ đạo theo quán: chọn trong Cấu hình (có gợi ý theo màu logo), cả app và màn đăng nhập đổi theo.
 - Quản lý nhân viên: thêm/sửa/khóa/mở khóa staff, reset mật khẩu.
-- Dashboard và thống kê doanh thu, số hóa đơn, phương thức thanh toán, số lượng hàng bán ra.
-- Backup/restore database local.
+- Thống kê theo khoảng thời gian (hôm nay, 7 ngày, tháng, năm hoặc tự chọn): doanh thu theo giờ/ngày/tháng, so với kỳ trước, theo nhân viên, phương thức thanh toán và món bán ra.
+- Backup/restore dữ liệu local, gồm cả ảnh món và logo.
 
 ## Tài khoản mặc định
 
@@ -29,7 +34,9 @@ username: admin
 password: admin123
 ```
 
-Sau khi cài đặt cho khách hàng, nên đổi/reset lại mật khẩu admin ngay trong màn `Nhân viên`.
+Tài khoản nào còn dùng mật khẩu mặc định sẽ phải đổi mật khẩu ngay sau khi đăng nhập thì mới dùng được ứng dụng.
+
+Phiên đăng nhập chỉ tồn tại khi ứng dụng đang mở, mỗi lần mở lại ứng dụng cần đăng nhập lại.
 
 ## Phân quyền
 
@@ -37,12 +44,14 @@ Sau khi cài đặt cho khách hàng, nên đổi/reset lại mật khẩu admin
 
 - Xem dashboard.
 - Quản lý món.
+- Quản lý khuyến mãi.
 - Quản lý nhân viên.
 - Cấu hình cửa hàng, thanh toán, Wi-Fi, máy in.
 - Backup/restore database.
 - Xem thống kê.
 - Bán hàng POS.
 - Xem/in lại toàn bộ hóa đơn.
+- Hủy hóa đơn.
 
 ### Staff
 
@@ -154,6 +163,10 @@ Database SQLite và ảnh local được lưu trong thư mục user data của E
 %APPDATA%/Sổ Quán/images
 ```
 
+Thời gian hóa đơn được lưu theo giờ UTC và đổi sang giờ của máy khi hiển thị, in và thống kê.
+
+File backup là một file `.sqlite` duy nhất, đã nhúng sẵn ảnh món, logo và ảnh nền nên khôi phục được trên máy khác. Khi restore, file được kiểm tra trước và dữ liệu đang dùng được giữ lại thành `data/so-quan.truoc-restore-<thời gian>.sqlite`.
+
 Nếu máy từng dùng bản cũ có database `beanlogix.sqlite`, ứng dụng có cơ chế copy sang `so-quan.sqlite` trong lần chạy mới để giữ dữ liệu.
 
 ## Database schema
@@ -163,8 +176,10 @@ Nếu máy từng dùng bản cũ có database `beanlogix.sqlite`, ứng dụng 
 - `users`: tài khoản, role, trạng thái và password hash.
 - `categories`: danh mục, mô tả, trạng thái `active/inactive`.
 - `products`: món/sản phẩm, danh mục, giá, ảnh, mô tả, trạng thái.
-- `orders`: hóa đơn, tổng tiền, giảm giá, VAT, phương thức thanh toán.
+- `promotions`: khuyến mãi, phần trăm giảm, trạng thái.
+- `orders`: hóa đơn, tổng tiền, tên khuyến mãi và số tiền giảm, VAT, phương thức thanh toán, nội dung chuyển khoản, tiền khách đưa, trạng thái và lý do hủy.
 - `order_items`: chi tiết từng món trong hóa đơn, số lượng, ghi chú.
+- `open_orders`: các đơn đang mở, chưa thanh toán.
 - `settings`: cấu hình cửa hàng, logo, ảnh đăng nhập, Wi-Fi, ngân hàng, MoMo, máy in.
 
 ## Cấu trúc thư mục
@@ -177,6 +192,7 @@ Nếu máy từng dùng bản cũ có database `beanlogix.sqlite`, ứng dụng 
 │  ├─ database/            # SQLite schema, migration, seed admin
 │  ├─ main/                # Electron main process và preload bridge
 │  ├─ services/            # Business logic chạy trong main process
+│  ├─ shared/              # Hàm dùng chung cho main process và renderer
 │  ├─ types/               # TypeScript declarations và window.api types
 │  └─ renderer/            # Vue 3 UI
 │     ├─ components/       # Component dùng chung
@@ -255,6 +271,7 @@ npm run dist     # Build và đóng gói installer release/SoQuan.exe
 - Dữ liệu nằm local trên máy người dùng.
 - Renderer không bật `nodeIntegration`.
 - Renderer chỉ gọi API qua preload bridge `window.api`.
+- Main process giữ phiên đăng nhập và kiểm tra quyền ở từng API, không chỉ ẩn/hiện trên giao diện.
 - Không dùng server, cloud hoặc token bên ngoài.
 
 ## Ghi chú khi upload GitHub

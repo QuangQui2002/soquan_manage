@@ -1,15 +1,32 @@
 <template>
   <AppLayout>
     <div class="page-head"><div><h1>Tổng quan</h1><p>Hiệu suất bán hàng hôm nay</p></div></div>
-    <div class="stats">
-      <div class="stat"><span>Doanh thu hôm nay</span><b>{{ money(data.todayRevenue) }}</b></div>
-      <div class="stat"><span>Số hóa đơn hôm nay</span><b>{{ data.todayOrders }}</b></div>
-      <div class="stat"><span>Trạng thái</span><b>Đang bán</b></div>
-    </div>
-    <div class="grid two">
-      <section class="panel"><h2>Top món bán chạy</h2><div class="row" v-for="p in data.topProducts" :key="p.product_name"><span>{{ p.product_name }}</span><b>{{ p.quantity }} món</b></div><p v-if="!data.topProducts?.length" class="muted">Chưa có dữ liệu bán hàng.</p></section>
-      <section class="panel"><h2>Doanh thu theo ngày</h2><div class="bar" v-for="d in data.revenueByDay" :key="d.day"><span>{{ d.day }}</span><div><i :style="{width: barWidth(d.revenue)}"></i></div><b>{{ money(d.revenue) }}</b></div><p v-if="!data.revenueByDay?.length" class="muted">Chưa có hóa đơn.</p></section>
-    </div>
+    <template v-if="data">
+      <div class="stats">
+        <div class="stat"><span>Doanh thu hôm nay</span><b>{{ money(data.today.revenue) }}</b></div>
+        <div class="stat"><span>Số hóa đơn hôm nay</span><b>{{ data.today.orders }}</b><small v-if="data.openOrders" class="muted">{{ data.openOrders }} đơn đang mở, chưa thanh toán</small></div>
+        <div class="stat"><span>Trung bình mỗi hóa đơn</span><b>{{ data.today.orders ? money(Math.round(data.today.revenue / data.today.orders)) : '—' }}</b></div>
+      </div>
+      <div class="grid two">
+        <section class="panel"><h2>Doanh thu 7 ngày gần nhất</h2><RevenueChart :series="data.series" /></section>
+        <section class="panel">
+          <h2>Món bán chạy hôm nay</h2>
+          <div class="row" v-for="product in data.topProducts" :key="`${product.product_id}-${product.product_name}`"><span>{{ product.product_name }}</span><b>{{ product.quantity }} món</b></div>
+          <p v-if="!data.topProducts.length" class="muted">Hôm nay chưa bán món nào.</p>
+        </section>
+      </div>
+    </template>
   </AppLayout>
 </template>
-<script setup lang="ts">import { onMounted, ref } from 'vue'; import AppLayout from '../components/AppLayout.vue'; const data=ref<any>({topProducts:[],revenueByDay:[],todayRevenue:0,todayOrders:0}); const money=(v:number)=>new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(v||0); const barWidth=(v:number)=>`${Math.max(8, Math.min(100, (v/(Math.max(...data.value.revenueByDay.map((x:any)=>x.revenue),1)))*100))}%`; onMounted(async()=>data.value=await window.api.dashboard.summary())</script>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import AppLayout from '../components/AppLayout.vue'
+import RevenueChart from '../components/RevenueChart.vue'
+import type { DashboardSummary } from '../../types/api'
+
+const data = ref<DashboardSummary | null>(null)
+const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value)
+
+onMounted(async () => { data.value = await window.api.dashboard.summary() })
+</script>

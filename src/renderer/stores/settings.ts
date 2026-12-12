@@ -1,5 +1,6 @@
 ﻿import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { applyTheme } from '../utils/theme'
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<Record<string, string>>({})
@@ -8,6 +9,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const storeLogo = computed(() => settings.value.store_logo || '')
   const storeCover = computed(() => settings.value.store_cover || '')
   const setupCompleted = computed(() => settings.value.setup_completed === 'true')
+
+  watch(() => settings.value.theme_color, color => applyTheme(color), { immediate: true })
 
   async function load() {
     settings.value = await window.api.settings.get()
